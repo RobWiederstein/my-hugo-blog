@@ -1,0 +1,150 @@
+---
+title: The AMD EPYC Chips for Home Servers
+author: Rob Wiederstein
+date: '2025-06-29'
+slug: the-amd-epyc-chips-for-home-servers
+categories:
+  - hardware
+tags: []
+layout: layouts/post/single
+draft: no
+bibliography:
+  - packages.bib
+  - ../blog.bib
+csl: ../ieee-with-url.csl
+link-citations: yes
+nocite: |
+  @R-base, @R-blogdown, @R-tidyverse
+header:
+  image: ./feature_500_800.jpg
+  alt: AMD 4564P CPU
+  caption: The AMD EPYC 4564P CPU from Newegg for $399
+repo: ~
+summary: "Creating websites and apps is an exciting, creative endeavor. However, managing services across Netlify (websites), shinyapps.io (R apps), GitHub (static sites), and Digital Ocean (websites) has led to \"service sprawl,\" becoming both expensive and confusing. A home server offers a streamlined solution. This post will explore Intel and AMD's entry-level CPU lineups to help determine the best processor for this purpose. The AMD EPYC series 4004 4564P offers outstanding power at a bargain price for a home server."
+---
+
+
+```{r load-packages, include = F}
+## Load frequently used packages for blog posts
+packages <- c(
+      'devtools', #for session info
+      'ggthemes', #for plots
+      'blogdown',
+      'magrittr'
+)
+lapply(packages, function(x) {
+  if (!requireNamespace(x)) install.packages(x)
+  library(x, character.only = TRUE)
+})
+```
+
+```{r set-chunk-options, include = F}
+## Do not break chunk line
+## Do not use spaces or periods "." or underscores "_"
+## set options for knitr
+knitr::opts_chunk$set(
+  comment = '',
+  fig.width = 6,
+  fig.asp = .8,
+  fig.align="center",
+  message=F,
+  error=F,
+  warning=F,
+  tidy=T,
+  comment='',
+  cache=T,
+  dev='svg',
+  echo=F
+)
+```
+
+```{r set-ggplot-theme-defaults, include = F}
+#from ggthemes
+library(ggplot2); theme_set(ggthemes::theme_fivethirtyeight())
+```
+
+```{r define-color-palette, include = F, eval = T}
+# color blind friendly palette from http://www.cookbook-r.com/Graphs/Colors_(ggplot2)/
+cbPalette <- c("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7", "#000000")
+```
+
+```{r write-package-bib, echo = F}
+# write packages used to bib in current directory
+knitr::write_bib(.packages(), "./packages.bib")
+```
+
+# Introduction
+
+Intel and AMD offer selections in the entry-level server marker.  For AMD it is the EPYC series, while Intel has the Xeon E.  The entry-level server market is particularly relevant for home servers, where cost and power efficiency are often more important than raw performance.  This post will compare the entry-level offerings of both vendors to determine which provides the best value for home server applications.
+
+# Chip Comparisons
+
+## AMD
+
+The AMD EPYC series is AMD's flagship line of server processors. Built on AMD's "Zen" microarchitecture, EPYC processors are characterized by their multi-chip module (MCM) or chiplet design, allowing for high core counts, extensive memory bandwidth with multiple DDR5 memory channels, and a large number of PCIe Gen 5 lanes for robust I/O. AMD EPYC processors are segmented into several series, each designed to target specific market segments. The series begin at 4000 (entry-level)  and end at 9000 (high-performance, ai) with each increment a step up in both cost and performance.
+
+## Intel 
+
+Intel's entry-level server offerings include the Xeon E. These processors are designed for smaller servers and workstations, providing a good balance of performance, reliability, and essential features for everyday business needs. They are often a cost-effective choice for tasks like basic web hosting, file sharing, and lightweight applications, offering features like error-correcting memory (ECC) for data integrity.
+
+## Competition
+
+The competition between AMD's EPYC and Intel's Xeon lineups in the server market has been intense in recent years, with AMD making significant inroads into Intel's long-standing dominance. AMD's recent success can largely be attributed to its "Zen" microarchitecture, which allowed EPYC processors to offer higher core counts and more memory channels, compared to Intel's offerings.
+
+AMD has captured significant market share as a result of its recent offerings. After decades of Intel holding a near-monopoly in the server CPU market, AMD's EPYC processors have steadily gained ground. According to Notebookcheck.net, "Currently (June 2025), AMD holds about 33% of the server CPU market, and that number continues to grow. In contrast, Intel's share has dropped to around 62%." This represents a dramatic shift from 2017 when AMD and ARM processors were virtually nonexistent in the server space.
+
+## Specifications
+
+The table below shows the 22 different chips.  AMD offers 14 chips in the EPYC version, while Intel offers 8. Crucial to an evaluation of CPU specifications are performance and energy usage.
+
+### Performance
+
+Passmark performance scores are the industry standard at evaluating CPUs and allow for direct comparisons.  The PassMark Performance Test score is created and managed by PassMark Software Pty Ltd, an Australian company specializing in computer benchmarking solutions. You can visit [benchmark.net](https://www.cpubenchmark.net/) for CPU scores. A higher number means a faster computer.
+
+### Energy Usage
+
+Thermal Design Power (TDP) is a measure of the maximum amount of heat generated by a computer chip or component that the cooling system is required to dissipate under any workload.  It is often used as a proxy for power consumption, although it does not directly measure power usage.  TDP is typically expressed in watts (W) and is an important specification for server CPUs, as it affects both cooling requirements and overall energy efficiency. Chips with high TDP often require more robust (and often louder/more expensive) cooling solutions and draw more power.
+
+
+```{r}
+library(here)
+library(DT)
+dt <- readRDS("./tbl_chips.rds")
+datatable(dt, options = list(scrollX = TRUE))
+```
+
+
+# Analysis
+
+The performance score took the Passmark performance score relative to the manufacturer's suggested retail price and normalized it to a scale of 0 to 100.  The power efficiency score is the thermal design power (TDP) in watts relative to the manufacturer's suggested retail price (MSRP), also normalized to a scale of 0 to 100.  The higher the score, the better the value.
+
+```{r, cache=F, fig.height=6, fig.width=8, fig.cap="Comparison of entry level server CPUs of Intel. The AMD EPYC chips are a superior value when evaluating performance and cost relative to Intel's offerings.  Several Intel chips did not have a Passmark performance score."}
+knitr::include_graphics("./amd_versus_intel_server_chips.svg")
+```
+
+# AMD EPYC Series
+
+The plot below shows a vanilla price-to-performance plot for the series 4004 and 4005 AMD EPYC chips.  Notice that when looking at just the manufactured suggested retail price (MSRP) and the Passmark performance score, there's a nice nearly linear relationship.  More money means more performance.  And the series 4005 chips are generally more expensive than the series 4004 chips, but they also offer slightly higher performance. Originally, I chose the 4345P chip and configured a build around its power consumption of 65W TDP.  I assumed wrongly that the MSRP would approximate price from third-party vendors and that any discount would be applied uniformly to all chips.  However, the 4564P chip was available at a significant discount from Newegg.
+
+Newegg has been designated as an exclusive North American retail launch partner for specific AMD EPYC series, including the AMD EPYC 4004 Series (launched in May 2024) and the newer AMD EPYC 4005 Series (launched in May 2025). This means that for a period after their initial release, Newegg (and Newegg Business) were the only retailers in North America where customers could purchase these specific EPYC processors. **I bought the 4564P from Newegg for $399 not $699!!** (I just double-checked the passmark site and they calculated their value comparisons with a retail price of $641.)
+
+```{r, cache=F, fig.height=6, fig.width=8, fig.cap="Comparison of entry level server CPUs of Intel. The AMD EPYC chips are a superior value when evaluating performance and cost relative to Intel's offerings.  Several Intel chips did not have a Passmark performance score."}
+knitr::include_graphics("./amd_epyc_series_4004_4005.svg")
+```
+
+# Conclusion
+
+When evaluating server processors, AMD EPYC chips consistently offer a compelling performance-to-price ratio. The AMD EPYC 4004 series, particularly the 4564P, stands out as a remarkably strong value, delivering high performance at an attractive price point. While the 4564P's higher Thermal Design Power (TDP) does translate to increased energy consumption, the annual cost difference was nominal for my personal budget. For context, the estimated annual energy cost for the 4564P was approximately \$31, compared to around $11 for the 4345P – a difference I found acceptable. However, the higher heat generation of the 4564P could be a disadvantage in dense, enterprise data center environments where thermal management is critical. For my specific application – building a first home server – this was easily mitigated. By pairing the 4564P with an efficient air cooling solution, I was able to manage the heat effectively, making it an ideal and cost-effective choice for my needs.
+
+
+# [Disclaimer](#disclaimer)
+
+The views, analysis and conclusions presented within this paper represent the author’s alone and not of any other person, organization or government entity. While I have made every reasonable effort to ensure that the information in this article was correct, it will nonetheless contain errors, inaccuracies and inconsistencies. It is a working paper subject to revision without notice as additional information becomes available. Any liability is disclaimed as to any party for any loss, damage, or disruption caused by errors or omissions, whether such errors or omissions result from negligence, accident, or any other cause. The author(s) received no financial support for the research, authorship, and/or publication of this article.
+
+# [Reproducibility](#reproduce)
+
+```{r reproducibility, echo = FALSE}
+# system & package info
+options(width = 120)
+session_info()
+```
