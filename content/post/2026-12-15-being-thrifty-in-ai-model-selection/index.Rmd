@@ -1,0 +1,161 @@
+---
+title: "Part 2: Being thrifty in AI model selection"
+author: Rob Wiederstein
+date: '2026-12-15'
+slug: being-thrifty-in-ai-model-selection
+categories:
+  - ai
+tags:
+  - llm
+  - model-selection
+draft: no
+header:
+  image: ./feature_500_800.jpg
+  alt: "Title card: An opinionated AI workflow, part 2 of 5: Being thrifty in AI model selection"
+  caption: "Part 2 of 5 in the series An opinionated AI workflow."
+summary: If an AI system were a race car, the model would be its engine and the agent its driver. This post shows how to read model names, estimate memory needs, and weigh cost against accuracy when choosing a model.
+repo: ~
+---
+
+```{r set-chunk-options, include = F}
+knitr::opts_chunk$set(
+  echo = F,
+  message = F,
+  warning = F,
+  fig.align = "center",
+  out.width = "100%"
+)
+```
+
+If an AI system were a race car, the **model** would be its engine and the **agent** would be the driver. A capable model and a well-configured agent can work well together. But the most powerful engine doesn’t automatically win: the task, tools, and instructions matter too.
+
+In this post, you’ll learn how to:
+
+- Read model names
+- Estimate memory needs
+- Tell sparse models from dense ones
+- Weigh cost against accuracy
+- Compare models using published benchmarks
+
+You can get models directly from their developers or through platforms that bring together models from many sources. For example, **Hugging Face** hosts model files, while **OpenRouter** and **Amazon Bedrock** provide API access to models from different providers.
+
+## Model naming
+
+Hugging Face organizes models in repositories, which are folders of model files and documentation. Each has a name in the form **owner/repository-name**. Repository names often include information about the model’s family, version, size, and file format.
+
+For example, consider this *illustrative* name:
+
+`ornith-ai/Ornith-1.5-9B-GGUF`
+
+- **`ornith-ai`**: The account that published the repository. It might be the model’s original developer or someone sharing a modified version.
+- **`Ornith`**: The model family.
+- **`1.5`**: The version. The publisher chooses version numbers, and they don’t always follow the same conventions.
+- **`9B`**: Approximately 9 billion parameters. Larger models often require more memory, but parameter count alone does not determine capability.
+- **`GGUF`**: A model file format commonly used with llama.cpp, software for running models on your own computer, and similar tools.
+
+A GGUF repository may offer several **quantization levels**. Quantization stores model weights using fewer bits, the smallest units of computer data. This shrinks the file and the memory it needs, often with some loss of quality.
+
+For example, a file labeled **`Q8_0`** uses an approximately 8-bit quantization. For a 9-billion-parameter model, its weights would be roughly 9 GB before format overhead and other runtime memory needs.
+
+Naming conventions vary, so check the model’s documentation rather than assuming every name follows the same pattern. Depending on how the publisher distributes a model, tools such as Ollama can also let you select a particular quantized version.
+
+## Model size and memory
+
+Model size matters because the computer needs enough memory to hold the model and process requests. A GPU often runs a model faster when the model fits in its **video memory (VRAM)**.
+
+If it doesn’t fit, some software can place part of the model in random access memory (RAM), your computer’s main memory. The central processing unit (CPU), its main processor, then runs that part. This is often slower than keeping the model entirely on the GPU. Other configurations may fail to load the model instead.
+
+The model’s weights aren’t the only things that need memory. The context also takes space, along with the software’s working memory. Leaving 1–2 GB free on a 16 GB GPU may be enough for some smaller contexts. Longer conversations or larger contexts can need much more. Check the actual memory use for your model and workload.
+
+A rough estimate for the memory needed by the **weights alone** is:
+
+**Weight size ≈ number of parameters × bits per parameter ÷ 8**
+
+For example, 9 billion parameters at about 8 bits each need roughly 9 billion bytes (a byte is 8 bits), or about 9 GB. Actual file and memory usage will differ because of quantization overhead, additional model data, and runtime requirements.
+
+## Sparse versus dense
+
+People often describe models as dense or sparse. A **dense** model uses nearly all its parameters to produce each piece of the response. A **sparse** model uses only some of them. A common kind is a mixture of experts (MoE), where a router selects specialized parts, or “experts.”
+
+Using fewer parameters at a time saves computation. That doesn’t guarantee an MoE model will run faster on every computer: hardware, software, and the cost of moving data also matter.
+
+Saving computation doesn’t necessarily save memory. An MoE model still needs access to its full set of weights. The software may keep portions in system memory and move them to GPU memory as needed. That can let you run a model that doesn’t fit entirely on the GPU, but potentially much more slowly.
+
+## Model cost and tradeoffs
+
+Great models are expensive; good models are not. As [An opinionated AI stack](/2026/12/15/an-opinionated-ai-stack/) explains, you’ll often trade off cost, accuracy, and speed. Frontier models are highly capable but costly, and they may respond more slowly. Cheaper models are often fast and good enough, though they may be more prone to hallucinating, or inventing answers.
+
+Think about the cost of a wrong answer. Use cheaper models for trivial questions and stronger ones when money or reputation is on the line. Open WebUI, a self-hosted AI platform, lets you connect several models. You can pick one for each question or compare them side by side, so connect at least two.
+
+## Model comparisons
+
+To know whether a model works well, test it. You can also check the many groups that now rate models. Three prominent ones are [Arena](https://arena.ai/leaderboard) (formerly LMArena), [Artificial Analysis](https://artificialanalysis.ai/), and [Holistic Evaluation of Language Models (HELM)](https://crfm.stanford.edu/helm/) from Stanford University. Artificial Analysis measures cost and speed alongside quality.
+
+### Proprietary and frontier models
+
+Developers sell **proprietary** models through an app or API and don't release the weights. The most capable are called **frontier** models.
+
+| Company   | Model             | Minutes per task | Cost per task | Accuracy (Index) |
+| --------- | ----------------- | ----------------:| -------------:| ----------------:|
+| Anthropic | Claude Fable 5.2  | 41.7             | $26.54        | 65               |
+| OpenAI    | GPT-6.2 Astra     | 14.1             | $4.00         | 62               |
+| Google    | Gemini 4 Neon     | 21.5             | $6.44         | 61               |
+| Google    | Gemini 4 Carbon   | 37.5             | $7.76         | 60               |
+| Anthropic | Claude Opus 5.5   | 25.2             | $10.04        | 59               |
+| OpenAI    | GPT-6.2 Sol       | 9.2              | $1.01         | 57               |
+| Anthropic | Claude Sonnet 5.5 | 32.7             | $10.02        | 55               |
+| Google    | Gemini 4 Hydrogen | 15.3             | $3.16         | 54               |
+| OpenAI    | GPT-6.1 Terra     | 15.4             | $0.96         | 51               |
+| Anthropic | Claude Haiku 5.5  | 14.8             | $0.41         | 36               |
+| OpenAI    | GPT-6 Luna        | 12.2             | $0.15         | 28               |
+
+### Open-weight models
+
+An **open-weight** model lets you download its weights, the numbers it learned during training, and run it yourself. An **open-source** model goes further. It also shares the training code and enough detail about the training data to study and rebuild it, under a license that lets anyone use, change, and share it. Every open-source model is open-weight, but many open-weight models aren't open source.
+
+| Company     | Model               | Minutes per task | Cost per task | Accuracy (Index) |
+| ----------- | ------------------- | ----------------:| -------------:| ----------------:|
+| Moonshot AI | Kimi K3.1 Pro       | 38.7             | $3.68         | 46               |
+| Alibaba     | Qwen4               | 29.8             | $3.27         | 43               |
+| DeepSeek    | DeepSeek V4.1 Flash | 14.0             | $0.60         | 33               |
+| Zhipu       | GLM-5.3             | 25.0             | $5.01         | 32               |
+| Mistral     | Mistral Large 4     | 22.9             | $2.06         | 26               |
+
+### Data notes and disclaimers
+
+- Source: [Artificial Analysis LLM Leaderboard](https://artificialanalysis.ai/leaderboards/models). All figures are its published metrics, not vendor claims.
+- Date: I fetched the data in November 2026. Prices, rankings, and scores change quickly.
+- Accuracy: The Artificial Analysis Intelligence Index, a score from 0 to 100 that combines tests of knowledge work, coding, science, and general knowledge. Artificial Analysis revises its method periodically.
+- Cost: A blended cost in U.S. dollars for each standard test task, not the price per million tokens.
+- Speed: Estimated minutes per task, based on output length and speed. Lower is better.
+- Self-hosting: Cost and speed reflect models run on a provider’s servers. If you run an open-weight model on your own hardware, you pay for equipment and power instead of per token, and speed depends on that hardware.
+- Variants: When a model has several modes, such as different reasoning levels, the tables show the highest-scoring one. Other modes may differ on all three measures.
+- Scope: These tables are a selection, not a complete list. Leaving a model out doesn’t mean it’s unranked or inferior.
+
+## Conclusion
+
+A model’s name tells you its family, version, size, and file format. Its size and quantization tell you roughly how much memory it needs, and whether it’s dense or sparse affects how it runs on your hardware. None of that tells you how well it will do your work.
+
+The tables show why price alone is a poor guide. Claude Opus 5.5 scores 59 at about $10 per task. GPT-6.2 Sol scores 57 at about $1, nearly the same accuracy for a tenth of the cost. Claude Sonnet 5.5 charges half as much per token as Opus 5.5, yet it costs the same per task and scores lower. Open-weight models trail the frontier, but the best of them, Kimi K3.1 Pro, outscores Claude Haiku 5.5 by 10 points.
+
+Fifteen months ago, when I began experimenting with AI, I often got wrong answers and checked them against a second model. Answers are much better now, and I rarely need the top model. Claude Opus 5.5 has been an excellent default, but the benchmarks suggest I’ve sometimes paid for accuracy I didn’t need.
+
+Use benchmarks to build a shortlist, then test that shortlist on your own tasks. Keep at least two models connected, so switching is a setting, not a project.
+
+## Resources
+
+- [What are LLMs?](https://huggingface.co/learn/agents-course/en/unit1/what-are-llms) — Hugging Face AI Agents Course, Unit 1. Beginner intro to models.
+- [Introduction to Agents](https://huggingface.co/learn/agents-course/en/unit1/introduction) — same course. The model as the brain, the agent as tools plus a loop.
+- [Hugging Face LLM Course](https://huggingface.co/learn/llm-course/en/chapter1/1) — deeper, assumes Python.
+- [Open Weights Are Good. Open Source Is Better.](https://opensource.org/blog/open-weights-are-good-open-source-is-better) — Open Source Initiative on open weight vs. open source.
+- [Common AI Model Formats](https://huggingface.co/blog/ngxson/common-ai-model-formats) — Hugging Face blog on GGUF and quantization.
+- [Unsloth Model Catalog](https://unsloth.ai/docs/get-started/unsloth-model-catalog) — A directory of models Unsloth has prepared, including compressed GGUF versions you can run locally.
+- [Fine-tuning LLMs Guide](https://unsloth.ai/docs/get-started/fine-tuning-llms-guide) — Unsloth’s practical introduction to adapting a model, from choosing one and preparing a dataset to training and deployment. More technical than the introductory resources above.
+
+## Reproducibility
+
+```{r reproducibility, echo = FALSE}
+## Reproducibility info
+options(width = 120)
+devtools::session_info()
+```

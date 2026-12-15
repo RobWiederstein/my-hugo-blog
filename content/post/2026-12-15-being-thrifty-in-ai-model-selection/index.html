@@ -1,0 +1,348 @@
+---
+title: "Part 2: Being thrifty in AI model selection"
+author: Rob Wiederstein
+date: '2026-12-15'
+slug: being-thrifty-in-ai-model-selection
+categories:
+  - ai
+tags:
+  - llm
+  - model-selection
+draft: no
+header:
+  image: ./feature_500_800.jpg
+  alt: "Title card: An opinionated AI workflow, part 2 of 5: Being thrifty in AI model selection"
+  caption: "Part 2 of 5 in the series An opinionated AI workflow."
+summary: If an AI system were a race car, the model would be its engine and the agent its driver. This post shows how to read model names, estimate memory needs, and weigh cost against accuracy when choosing a model.
+repo: ~
+---
+
+
+<div id="TOC">
+<ul>
+<li><a href="#model-naming" id="toc-model-naming">Model naming</a></li>
+<li><a href="#model-size-and-memory" id="toc-model-size-and-memory">Model size and memory</a></li>
+<li><a href="#sparse-versus-dense" id="toc-sparse-versus-dense">Sparse versus dense</a></li>
+<li><a href="#model-cost-and-tradeoffs" id="toc-model-cost-and-tradeoffs">Model cost and tradeoffs</a></li>
+<li><a href="#model-comparisons" id="toc-model-comparisons">Model comparisons</a>
+<ul>
+<li><a href="#proprietary-and-frontier-models" id="toc-proprietary-and-frontier-models">Proprietary and frontier models</a></li>
+<li><a href="#open-weight-models" id="toc-open-weight-models">Open-weight models</a></li>
+<li><a href="#data-notes-and-disclaimers" id="toc-data-notes-and-disclaimers">Data notes and disclaimers</a></li>
+</ul></li>
+<li><a href="#conclusion" id="toc-conclusion">Conclusion</a></li>
+<li><a href="#resources" id="toc-resources">Resources</a></li>
+<li><a href="#reproducibility" id="toc-reproducibility">Reproducibility</a></li>
+</ul>
+</div>
+
+<p>If an AI system were a race car, the <strong>model</strong> would be its engine and the <strong>agent</strong> would be the driver. A capable model and a well-configured agent can work well together. But the most powerful engine doesn’t automatically win: the task, tools, and instructions matter too.</p>
+<p>In this post, you’ll learn how to:</p>
+<ul>
+<li>Read model names</li>
+<li>Estimate memory needs</li>
+<li>Tell sparse models from dense ones</li>
+<li>Weigh cost against accuracy</li>
+<li>Compare models using published benchmarks</li>
+</ul>
+<p>You can get models directly from their developers or through platforms that bring together models from many sources. For example, <strong>Hugging Face</strong> hosts model files, while <strong>OpenRouter</strong> and <strong>Amazon Bedrock</strong> provide API access to models from different providers.</p>
+<div id="model-naming" class="section level2">
+<h2>Model naming</h2>
+<p>Hugging Face organizes models in repositories, which are folders of model files and documentation. Each has a name in the form <strong>owner/repository-name</strong>. Repository names often include information about the model’s family, version, size, and file format.</p>
+<p>For example, consider this <em>illustrative</em> name:</p>
+<p><code>ornith-ai/Ornith-1.5-9B-GGUF</code></p>
+<ul>
+<li><strong><code>ornith-ai</code></strong>: The account that published the repository. It might be the model’s original developer or someone sharing a modified version.</li>
+<li><strong><code>Ornith</code></strong>: The model family.</li>
+<li><strong><code>1.5</code></strong>: The version. The publisher chooses version numbers, and they don’t always follow the same conventions.</li>
+<li><strong><code>9B</code></strong>: Approximately 9 billion parameters. Larger models often require more memory, but parameter count alone does not determine capability.</li>
+<li><strong><code>GGUF</code></strong>: A model file format commonly used with llama.cpp, software for running models on your own computer, and similar tools.</li>
+</ul>
+<p>A GGUF repository may offer several <strong>quantization levels</strong>. Quantization stores model weights using fewer bits, the smallest units of computer data. This shrinks the file and the memory it needs, often with some loss of quality.</p>
+<p>For example, a file labeled <strong><code>Q8_0</code></strong> uses an approximately 8-bit quantization. For a 9-billion-parameter model, its weights would be roughly 9 GB before format overhead and other runtime memory needs.</p>
+<p>Naming conventions vary, so check the model’s documentation rather than assuming every name follows the same pattern. Depending on how the publisher distributes a model, tools such as Ollama can also let you select a particular quantized version.</p>
+</div>
+<div id="model-size-and-memory" class="section level2">
+<h2>Model size and memory</h2>
+<p>Model size matters because the computer needs enough memory to hold the model and process requests. A GPU often runs a model faster when the model fits in its <strong>video memory (VRAM)</strong>.</p>
+<p>If it doesn’t fit, some software can place part of the model in random access memory (RAM), your computer’s main memory. The central processing unit (CPU), its main processor, then runs that part. This is often slower than keeping the model entirely on the GPU. Other configurations may fail to load the model instead.</p>
+<p>The model’s weights aren’t the only things that need memory. The context also takes space, along with the software’s working memory. Leaving 1–2 GB free on a 16 GB GPU may be enough for some smaller contexts. Longer conversations or larger contexts can need much more. Check the actual memory use for your model and workload.</p>
+<p>A rough estimate for the memory needed by the <strong>weights alone</strong> is:</p>
+<p><strong>Weight size ≈ number of parameters × bits per parameter ÷ 8</strong></p>
+<p>For example, 9 billion parameters at about 8 bits each need roughly 9 billion bytes (a byte is 8 bits), or about 9 GB. Actual file and memory usage will differ because of quantization overhead, additional model data, and runtime requirements.</p>
+</div>
+<div id="sparse-versus-dense" class="section level2">
+<h2>Sparse versus dense</h2>
+<p>People often describe models as dense or sparse. A <strong>dense</strong> model uses nearly all its parameters to produce each piece of the response. A <strong>sparse</strong> model uses only some of them. A common kind is a mixture of experts (MoE), where a router selects specialized parts, or “experts.”</p>
+<p>Using fewer parameters at a time saves computation. That doesn’t guarantee an MoE model will run faster on every computer: hardware, software, and the cost of moving data also matter.</p>
+<p>Saving computation doesn’t necessarily save memory. An MoE model still needs access to its full set of weights. The software may keep portions in system memory and move them to GPU memory as needed. That can let you run a model that doesn’t fit entirely on the GPU, but potentially much more slowly.</p>
+</div>
+<div id="model-cost-and-tradeoffs" class="section level2">
+<h2>Model cost and tradeoffs</h2>
+<p>Great models are expensive; good models are not. As <a href="/2026/12/15/an-opinionated-ai-stack/">An opinionated AI stack</a> explains, you’ll often trade off cost, accuracy, and speed. Frontier models are highly capable but costly, and they may respond more slowly. Cheaper models are often fast and good enough, though they may be more prone to hallucinating, or inventing answers.</p>
+<p>Think about the cost of a wrong answer. Use cheaper models for trivial questions and stronger ones when money or reputation is on the line. Open WebUI, a self-hosted AI platform, lets you connect several models. You can pick one for each question or compare them side by side, so connect at least two.</p>
+</div>
+<div id="model-comparisons" class="section level2">
+<h2>Model comparisons</h2>
+<p>To know whether a model works well, test it. You can also check the many groups that now rate models. Three prominent ones are <a href="https://arena.ai/leaderboard">Arena</a> (formerly LMArena), <a href="https://artificialanalysis.ai/">Artificial Analysis</a>, and <a href="https://crfm.stanford.edu/helm/">Holistic Evaluation of Language Models (HELM)</a> from Stanford University. Artificial Analysis measures cost and speed alongside quality.</p>
+<div id="proprietary-and-frontier-models" class="section level3">
+<h3>Proprietary and frontier models</h3>
+<p>Developers sell <strong>proprietary</strong> models through an app or API and don’t release the weights. The most capable are called <strong>frontier</strong> models.</p>
+<table style="width:100%;">
+<colgroup>
+<col width="12%" />
+<col width="22%" />
+<col width="22%" />
+<col width="18%" />
+<col width="22%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Company</th>
+<th>Model</th>
+<th align="right">Minutes per task</th>
+<th align="right">Cost per task</th>
+<th align="right">Accuracy (Index)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Anthropic</td>
+<td>Claude Fable 5.2</td>
+<td align="right">41.7</td>
+<td align="right">$26.54</td>
+<td align="right">65</td>
+</tr>
+<tr class="even">
+<td>OpenAI</td>
+<td>GPT-6.2 Astra</td>
+<td align="right">14.1</td>
+<td align="right">$4.00</td>
+<td align="right">62</td>
+</tr>
+<tr class="odd">
+<td>Google</td>
+<td>Gemini 4 Neon</td>
+<td align="right">21.5</td>
+<td align="right">$6.44</td>
+<td align="right">61</td>
+</tr>
+<tr class="even">
+<td>Google</td>
+<td>Gemini 4 Carbon</td>
+<td align="right">37.5</td>
+<td align="right">$7.76</td>
+<td align="right">60</td>
+</tr>
+<tr class="odd">
+<td>Anthropic</td>
+<td>Claude Opus 5.5</td>
+<td align="right">25.2</td>
+<td align="right">$10.04</td>
+<td align="right">59</td>
+</tr>
+<tr class="even">
+<td>OpenAI</td>
+<td>GPT-6.2 Sol</td>
+<td align="right">9.2</td>
+<td align="right">$1.01</td>
+<td align="right">57</td>
+</tr>
+<tr class="odd">
+<td>Anthropic</td>
+<td>Claude Sonnet 5.5</td>
+<td align="right">32.7</td>
+<td align="right">$10.02</td>
+<td align="right">55</td>
+</tr>
+<tr class="even">
+<td>Google</td>
+<td>Gemini 4 Hydrogen</td>
+<td align="right">15.3</td>
+<td align="right">$3.16</td>
+<td align="right">54</td>
+</tr>
+<tr class="odd">
+<td>OpenAI</td>
+<td>GPT-6.1 Terra</td>
+<td align="right">15.4</td>
+<td align="right">$0.96</td>
+<td align="right">51</td>
+</tr>
+<tr class="even">
+<td>Anthropic</td>
+<td>Claude Haiku 5.5</td>
+<td align="right">14.8</td>
+<td align="right">$0.41</td>
+<td align="right">36</td>
+</tr>
+<tr class="odd">
+<td>OpenAI</td>
+<td>GPT-6 Luna</td>
+<td align="right">12.2</td>
+<td align="right">$0.15</td>
+<td align="right">28</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="open-weight-models" class="section level3">
+<h3>Open-weight models</h3>
+<p>An <strong>open-weight</strong> model lets you download its weights, the numbers it learned during training, and run it yourself. An <strong>open-source</strong> model goes further. It also shares the training code and enough detail about the training data to study and rebuild it, under a license that lets anyone use, change, and share it. Every open-source model is open-weight, but many open-weight models aren’t open source.</p>
+<table>
+<colgroup>
+<col width="14%" />
+<col width="24%" />
+<col width="21%" />
+<col width="17%" />
+<col width="21%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Company</th>
+<th>Model</th>
+<th align="right">Minutes per task</th>
+<th align="right">Cost per task</th>
+<th align="right">Accuracy (Index)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Moonshot AI</td>
+<td>Kimi K3.1 Pro</td>
+<td align="right">38.7</td>
+<td align="right">$3.68</td>
+<td align="right">46</td>
+</tr>
+<tr class="even">
+<td>Alibaba</td>
+<td>Qwen4</td>
+<td align="right">29.8</td>
+<td align="right">$3.27</td>
+<td align="right">43</td>
+</tr>
+<tr class="odd">
+<td>DeepSeek</td>
+<td>DeepSeek V4.1 Flash</td>
+<td align="right">14.0</td>
+<td align="right">$0.60</td>
+<td align="right">33</td>
+</tr>
+<tr class="even">
+<td>Zhipu</td>
+<td>GLM-5.3</td>
+<td align="right">25.0</td>
+<td align="right">$5.01</td>
+<td align="right">32</td>
+</tr>
+<tr class="odd">
+<td>Mistral</td>
+<td>Mistral Large 4</td>
+<td align="right">22.9</td>
+<td align="right">$2.06</td>
+<td align="right">26</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="data-notes-and-disclaimers" class="section level3">
+<h3>Data notes and disclaimers</h3>
+<ul>
+<li>Source: <a href="https://artificialanalysis.ai/leaderboards/models">Artificial Analysis LLM Leaderboard</a>. All figures are its published metrics, not vendor claims.</li>
+<li>Date: I fetched the data in November 2026. Prices, rankings, and scores change quickly.</li>
+<li>Accuracy: The Artificial Analysis Intelligence Index, a score from 0 to 100 that combines tests of knowledge work, coding, science, and general knowledge. Artificial Analysis revises its method periodically.</li>
+<li>Cost: A blended cost in U.S. dollars for each standard test task, not the price per million tokens.</li>
+<li>Speed: Estimated minutes per task, based on output length and speed. Lower is better.</li>
+<li>Self-hosting: Cost and speed reflect models run on a provider’s servers. If you run an open-weight model on your own hardware, you pay for equipment and power instead of per token, and speed depends on that hardware.</li>
+<li>Variants: When a model has several modes, such as different reasoning levels, the tables show the highest-scoring one. Other modes may differ on all three measures.</li>
+<li>Scope: These tables are a selection, not a complete list. Leaving a model out doesn’t mean it’s unranked or inferior.</li>
+</ul>
+</div>
+</div>
+<div id="conclusion" class="section level2">
+<h2>Conclusion</h2>
+<p>A model’s name tells you its family, version, size, and file format. Its size and quantization tell you roughly how much memory it needs, and whether it’s dense or sparse affects how it runs on your hardware. None of that tells you how well it will do your work.</p>
+<p>The tables show why price alone is a poor guide. Claude Opus 5.5 scores 59 at about $10 per task. GPT-6.2 Sol scores 57 at about $1, nearly the same accuracy for a tenth of the cost. Claude Sonnet 5.5 charges half as much per token as Opus 5.5, yet it costs the same per task and scores lower. Open-weight models trail the frontier, but the best of them, Kimi K3.1 Pro, outscores Claude Haiku 5.5 by 10 points.</p>
+<p>Fifteen months ago, when I began experimenting with AI, I often got wrong answers and checked them against a second model. Answers are much better now, and I rarely need the top model. Claude Opus 5.5 has been an excellent default, but the benchmarks suggest I’ve sometimes paid for accuracy I didn’t need.</p>
+<p>Use benchmarks to build a shortlist, then test that shortlist on your own tasks. Keep at least two models connected, so switching is a setting, not a project.</p>
+</div>
+<div id="resources" class="section level2">
+<h2>Resources</h2>
+<ul>
+<li><a href="https://huggingface.co/learn/agents-course/en/unit1/what-are-llms">What are LLMs?</a> — Hugging Face AI Agents Course, Unit 1. Beginner intro to models.</li>
+<li><a href="https://huggingface.co/learn/agents-course/en/unit1/introduction">Introduction to Agents</a> — same course. The model as the brain, the agent as tools plus a loop.</li>
+<li><a href="https://huggingface.co/learn/llm-course/en/chapter1/1">Hugging Face LLM Course</a> — deeper, assumes Python.</li>
+<li><a href="https://opensource.org/blog/open-weights-are-good-open-source-is-better">Open Weights Are Good. Open Source Is Better.</a> — Open Source Initiative on open weight vs. open source.</li>
+<li><a href="https://huggingface.co/blog/ngxson/common-ai-model-formats">Common AI Model Formats</a> — Hugging Face blog on GGUF and quantization.</li>
+<li><a href="https://unsloth.ai/docs/get-started/unsloth-model-catalog">Unsloth Model Catalog</a> — A directory of models Unsloth has prepared, including compressed GGUF versions you can run locally.</li>
+<li><a href="https://unsloth.ai/docs/get-started/fine-tuning-llms-guide">Fine-tuning LLMs Guide</a> — Unsloth’s practical introduction to adapting a model, from choosing one and preparing a dataset to training and deployment. More technical than the introductory resources above.</li>
+</ul>
+</div>
+<div id="reproducibility" class="section level2">
+<h2>Reproducibility</h2>
+<pre><code>## ─ Session info ───────────────────────────────────────────────────────────────────────────────────────────────────────
+##  setting  value
+##  version  R version 4.4.3 (2025-02-28)
+##  os       Ubuntu 24.04.3 LTS
+##  system   x86_64, linux-gnu
+##  ui       X11
+##  language (EN)
+##  collate  en_US.UTF-8
+##  ctype    en_US.UTF-8
+##  tz       America/New_York
+##  date     2026-12-15
+##  pandoc   3.8.2.1 @ /usr/bin/ (via rmarkdown)
+##  quarto   1.5.57 @ /usr/local/bin/quarto
+## 
+## ─ Packages ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+##  package     * version date (UTC) lib source
+##  blogdown      1.25    2026-12-03 [1] RSPM (R 4.4.0)
+##  bookdown      0.48    2026-08-28 [1] RSPM (R 4.4.0)
+##  bslib         0.9.0   2025-01-30 [2] RSPM (R 4.4.0)
+##  cachem        1.1.0   2024-05-16 [2] RSPM (R 4.4.0)
+##  cli           3.6.6   2026-04-09 [1] RSPM (R 4.4.0)
+##  devtools      2.4.5   2022-10-11 [2] RSPM (R 4.4.0)
+##  digest        0.6.37  2024-08-19 [2] RSPM (R 4.4.0)
+##  ellipsis      0.3.2   2021-04-29 [2] RSPM (R 4.4.0)
+##  evaluate      1.0.5   2025-08-27 [1] RSPM
+##  fastmap       1.2.0   2024-05-15 [2] RSPM (R 4.4.0)
+##  fs            2.1.0   2026-04-18 [1] RSPM
+##  glue          1.8.1   2026-04-17 [1] RSPM
+##  htmltools     0.5.8.1 2024-04-04 [2] RSPM (R 4.4.0)
+##  htmlwidgets   1.6.4   2023-12-06 [2] RSPM (R 4.4.0)
+##  httpuv        1.6.15  2024-03-26 [2] RSPM (R 4.4.0)
+##  jquerylib     0.1.4   2021-04-26 [2] RSPM (R 4.4.0)
+##  jsonlite      2.0.0   2025-03-27 [1] RSPM
+##  knitr         1.50    2025-03-16 [2] RSPM (R 4.4.0)
+##  later         1.4.2   2025-04-08 [2] RSPM (R 4.4.0)
+##  lifecycle     1.0.5   2026-01-08 [1] RSPM
+##  magrittr      2.0.5   2026-04-04 [1] RSPM
+##  memoise       2.0.1   2021-11-26 [2] RSPM (R 4.4.0)
+##  mime          0.13    2025-03-17 [2] RSPM (R 4.4.0)
+##  miniUI        0.1.1.1 2018-05-18 [2] RSPM (R 4.4.0)
+##  pkgbuild      1.4.8   2025-05-26 [1] RSPM
+##  pkgload       1.5.3   2026-06-15 [1] RSPM
+##  profvis       0.4.0   2024-09-20 [2] RSPM (R 4.4.0)
+##  promises      1.3.2   2024-11-28 [2] RSPM (R 4.4.0)
+##  purrr         1.0.4   2025-02-05 [2] RSPM (R 4.4.0)
+##  R6            2.6.1   2025-02-15 [1] RSPM
+##  Rcpp          1.0.14  2025-01-12 [2] RSPM (R 4.4.0)
+##  remotes       2.5.0   2024-03-17 [2] RSPM (R 4.4.0)
+##  rlang         1.3.0   2026-07-05 [1] RSPM (R 4.4.0)
+##  rmarkdown     2.29    2024-11-04 [2] RSPM (R 4.4.0)
+##  sass          0.4.9   2024-03-15 [2] RSPM (R 4.4.0)
+##  sessioninfo   1.2.3   2025-02-05 [2] RSPM (R 4.4.0)
+##  shiny         1.10.0  2024-12-14 [2] RSPM (R 4.4.0)
+##  urlchecker    1.0.1   2021-11-30 [2] RSPM (R 4.4.0)
+##  usethis       3.2.2   2026-09-10 [1] RSPM (R 4.4.0)
+##  vctrs         0.7.3   2026-04-11 [1] RSPM
+##  xfun          0.61    2026-09-16 [1] RSPM (R 4.4.0)
+##  xtable        1.8-4   2019-04-21 [2] RSPM (R 4.4.0)
+##  yaml          2.3.10  2024-07-26 [2] RSPM (R 4.4.0)
+## 
+##  [1] /home/rstudio/R/x86_64-pc-linux-gnu-library/4.4
+##  [2] /usr/local/lib/R/site-library
+##  [3] /usr/local/lib/R/library
+## 
+## ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</code></pre>
+</div>

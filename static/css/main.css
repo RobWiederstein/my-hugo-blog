@@ -461,6 +461,17 @@ table thead tr {
     text-align: left;
 }
 
+/* pandoc (Rmd posts) marks header rows class="header", which collides with the site header bar */
+table tr.header {
+    background-color: #5271ff;
+    border-bottom: none;
+}
+
+/* pandoc sets fixed column widths on Rmd tables; let the browser size them like Hugo's */
+table colgroup col {
+    width: auto;
+}
+
 th, td {
     padding: 12px 15px;
 }

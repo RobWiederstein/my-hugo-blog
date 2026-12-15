@@ -1,0 +1,156 @@
+---
+title: "Part 4: Dynamic selection of AI models"
+author: Rob Wiederstein
+date: '2026-12-15'
+slug: dynamic-selection-of-ai-models
+categories:
+  - ai
+tags:
+  - llm
+  - model-selection
+  - openrouter
+draft: no
+header:
+  image: ./feature_500_800.jpg
+  alt: "Title card: An opinionated AI workflow, part 4 of 5: Dynamic selection of AI models"
+  caption: "Part 4 of 5 in the series An opinionated AI workflow."
+bibliography: [../blog.bib]
+csl: ../ieee-with-url.csl
+link-citations: yes
+summary: Semantic routing promises cheap, effective AI by sending each question to the right model. I tested the idea on my own prompts, and for a solo developer with one 16 GB GPU, it didn't pay off.
+repo: ~
+---
+
+```{r set-chunk-options, include = F}
+knitr::opts_chunk$set(
+  echo = F,
+  message = F,
+  warning = F,
+  fig.align = "center",
+  out.width = "100%"
+)
+```
+
+In [my last post](/2026/12/15/the-pareto-frontier-in-ai-model-selection/), I ranked models by cost, time, and accuracy. A ranking gives you one answer, but your questions aren't all alike. Semantic routing is a much-discussed way to get cheap, effective AI: a small classifier sends each question to the right model. I tested the idea on my own prompts, and for a solo developer with one 16 GB graphics processing unit (GPU), it didn't pay off.
+
+"You wouldn't use a machete to cut your bread or a butter knife to chop down a tree, so why would you use one model behind every task your agent completes?" — [IBM Technology](https://www.youtube.com/watch?v=TmtNq5pELvk&t=43s)
+
+The idea is sound: match the tool to the job. There are three ways to do it: static selection, hosted routing, and semantic routing. Each trades convenience for control.
+
+## Method One: static selection
+
+Pick the one model that best balances cost, speed, and accuracy, and use it for everything. This is the Pareto-frontier approach from the [previous post](/2026/12/15/the-pareto-frontier-in-ai-model-selection/). To do it, find the relevant benchmarks, score the models on them, rank them, and pick one. The choice doesn't depend on the question or its complexity; every request goes to the same model.
+
+You can automate these steps to re-rank models each month as prices and benchmarks change. Between reviews, though, every question still goes to one model. I also suspect older models get benchmarked less, since testing is expensive and benchmarkers focus on new releases.
+
+When the chosen model fails on a task, you move up to the next-stronger model. This is escalation: start cheap and pay more only when you have to. Here, though, you decide after the failure, by hand.
+
+## Method Two: hosted routing
+
+OpenRouter is home to many models and, as its name says, it also offers routers. A router picks one model from a pool for each request. You can see which model answered and, if you ask for routing metadata, why the router chose it, but you don't control the decision rules.
+
+I use four of them, listed here by the short names I gave them in LiteLLM (see "What I actually run"):
+
+- `or-auto` and `or-auto-code`: OpenRouter's Auto routers.
+- `or-pareto-code-high`, `-medium`, and `-low`: OpenRouter's Pareto Code Router. It picks the cheapest model in the quality tier you name. In direct tests it chose Opus 5.5, Terra, and Haiku 5.5 for high, medium, and low.
+- `or-pareto`: unbiased's Pareto router, a third-party router listed on OpenRouter.
+- `or-switchyard` and `or-switchyard-code`: NVIDIA's Switchyard. Each one pairs a cheap model with a stronger one and chooses between them before each request.
+
+### How the routers compare
+
+These routers choose dynamically: the model can change from one request to the next. They differ in what they choose from. Auto and the Pareto Code Router pick from OpenRouter's whole pool. Switchyard picks between two models you set in advance: a cheap one and a stronger one.
+
+```{r fig-1, fig.cap="Source: OpenRouter (openrouter.ai), Model Routing Benchmarks. Screenshot taken December 12, 2026.", fig.alt="OpenRouter benchmark matrix scoring hosted routers and Switchyard model pairs on five benchmarks, with a trophy marking the top score in each column"}
+knitr::include_graphics("./openrouter_2026-12-12_routing_index.png")
+```
+
+OpenRouter's Model Routing Index combines quality, speed, and cost into one score from 0 to 10, relative to the best results on each benchmark. I set the weights to 30 percent quality, 35 percent speed, and 35 percent cost, close to the equal weighting in my app. A trophy marks the top score in each column, and a dash means there's no result.
+
+My work is mostly the kind that Deep SWE and Terminal Bench measure. Switchyard wins both, with a different pair each time:
+
+| Benchmark | Top router | Score |
+| --- | --- | ---: |
+| Deep SWE | Switchyard: DeepSeek V4.1 Flash and GPT-6 Sol (high) | 9.5 |
+| Terminal Bench | Switchyard: Gemini 4 Argon and Gemini 3.8 Flash (high) | 7.9 |
+
+The close second on both is the same pair, GPT-6.1 Sol and GPT-6 Luna (high). It shows 9.5 on Deep SWE, level with the winner to one decimal, and 7.7 on Terminal Bench, 0.2 behind. Neither winning pair has a score on the other benchmark, so if I wanted one pair for both kinds of work, I'd start with Sol and Luna.
+
+Elsewhere, Auto wins SWE Atlas QA and Tau3 Banking, and Auto Code wins MMMU Pro Vision.
+
+Hosted routing is probably the easiest way to match models to questions, though some single models score about as well as routers.
+
+## Method Three: semantic routing
+
+A **semantic router** is a small classifier model or a large language model (LLM), plus a set of rules. It sits behind an OpenAI-compatible endpoint, the same kind of web address the agent already sends requests to, so the agent's code doesn't change. The classifier reads each request and picks a model from your portfolio that can answer it. Routing happens on every model call, not once per question, so one task can use several models.
+
+Three routing technologies are worth knowing:
+
+| Technology | What it is | Open source | Where it runs |
+|---|---|---|---|
+| [Jev](https://openrouter.ai/docs/guides/community/jev.md) | A decision model that routers can call | No public weights | Hosted by TypeSafe; also available through OpenRouter |
+| [Switchyard](https://github.com/NVIDIA-NeMo/Switchyard) | NVIDIA's router that chooses between cheap and strong models | Yes (Apache 2.0) | Hosted on OpenRouter, or on your own server (pre-1.0) |
+| [vLLM Semantic Router](https://github.com/vllm-project/semantic-router) | A router with its own local classifiers | Yes (Apache 2.0) | Your own server, in Docker |
+
+You can run a semantic router yourself. vLLM Semantic Router runs in Docker with its own OpenAI-compatible endpoint, and Switchyard can be self-hosted, though it's still pre-1.0. Either one is another service to run, update, and debug.
+
+One early result is encouraging. RouteLLM [@ong_routellm_2025] reported up to 85 percent lower cost at 95 percent of GPT-4's quality, on one benchmark (MT-Bench) with 2024 models. But adding an extra layer of models has a downside too. Misroutes burn extra agent turns, costing energy and time. You also need a decent fallback model, and you should keep measuring cost per correct answer.
+
+## Testing Method Three before installing it
+
+Before installing a semantic router, I tested the idea behind it on my own prompts. The plan: keep easy calls on one local model, Ornith-1.5-9B on a 16 GB GPU, and send hard calls to the cloud. Rule one of the test: decide what counts as easy before trusting any router to decide it.
+
+### Step 1: Collect the prompts
+
+I pulled about 1,570 of my own prompts from OpenCode and Open WebUI, removed passwords and keys, and drew a sample of 300: 200 from OpenCode and 100 from plain Open WebUI chats.
+
+### Step 2: Label the prompts
+
+I started labeling them myself and quit after 20. I'm not a reliable judge of my own questions. Topics where I have knowledge gaps, like DNS, felt hard to me, but they aren't necessarily hard for a model. So I gave the job to two cloud models, GPT-6.1 Terra and GPT-6.2 Sol. They labeled all 300 using a written rubric. The rubric judges the work a turn sets off, not how hard the topic sounds. A "yes" that approves a config rewrite is hard; a "yes" that asks to see a log is easy. The two models agreed on 90 percent of the prompts. I checked the 30 they disagreed on and sided with Sol 26 times. The verdict: about half of my OpenCode turns and three-quarters of my chats looked easy enough to stay local.
+
+### Step 3: Test the local model
+
+"Looked easy" is a guess. To find out, I replayed 198 of the prompts that a model can answer in text, with the real conversation before each one. Two models answered each one: the local model and my current default, OpenRouter's Pareto Code Router. Sol graded every answer pass or fail without knowing which model wrote it.
+
+| Prompts | Pareto (cloud) | Ornith 9B (local) |
+|---|---:|---:|
+| All 198 | 80% | 20% |
+| Labeled easy | 77% | 19% |
+| Labeled easy, chat only | 90% | 23% |
+
+Before running it, I'd set the bar at 70 percent on the easy prompts. The local model reached 19 percent. Its failures weren't style points. It gave wrong action names in Home Assistant, edited the wrong file, and stated things it hadn't checked. Meanwhile, the cloud answers cost $1.15 for all 198, less than a cent per good answer. Sending the easy prompts to the local model would have saved me pennies a day and cost me most of my good answers.
+
+### Results
+
+So I didn't install the semantic router. The test cost under $7 and a day, and it saved me a new service to run, update, and debug. The test has two caveats. First, this is one small local model, with thinking turned off, on one person's prompts. Second, the grader is also a model. A bigger GPU or a better small model could change the result. The method would stay the same.
+
+### Future directions
+
+Semantic routing can make sense, but my usage is the wrong profile for it. A semantic router pays off when many people share one endpoint and their questions vary widely. Picture an engineering team asking hard coding questions while the rest of the company asks "Where is this customer located?" Thousands of cheap questions at frontier prices add up, and a classifier that catches them earns its keep.
+
+Hardware is the other difference. I'm a homelabber with an enthusiasm for data modeling with one minimal 16 GB GPU, so my local tier is a 9B model. A company can buy data-center GPUs and run a much stronger local model as the screener, one that answers the easy questions well before anything goes out to the cloud. The router is the same in both cases. What changes is how good the model on the local end of it can be.
+
+## What I actually run
+
+LiteLLM is the middleman. It runs on my own server and gives each model or router a short name, called an alias. OpenCode uses a plugin to get models and prices from LiteLLM, and I choose which ones appear in its menu. My default is `litellm/or-pareto-code-medium`, which points to an OpenRouter router.
+
+My benchmark app refreshes its data weekly, but choosing models in LiteLLM and OpenCode is still a manual job. I run Method Two, with Method One done by hand to choose which routers and models to offer.
+
+## Conclusion
+
+There are three ways to choose a model, and each trades convenience for control. Static selection takes little setup, but it sends every question to the same model. Hosted routing chooses for each request and asks little of you, but the vendor makes the rules. Semantic routing puts the rules in your hands, along with another service to run.
+
+None is best for everyone. In the benchmarks, routers did well, but they didn't consistently beat the best single model. Before adding one, test it on your own prompts.
+
+For one person, though, the cheapest router is already running. I'm the router. When you pay by usage, sorting comes naturally: quick facts go to plain search, middling questions go to Open WebUI, and hard ones go to OpenCode. Inside OpenCode, Pareto picks the model. That's Method Two plus a human doing Method Three, with nothing new to install. If I hit a wall, I move up to a stronger model, such as Kimi K3.1 Pro (high).
+
+## References
+
+<div id="refs"></div>
+
+## Reproducibility
+
+```{r reproducibility, echo = FALSE}
+## Reproducibility info
+options(width = 120)
+devtools::session_info()
+```
